@@ -1,0 +1,11 @@
+
+.vn-act-head {
+  position: absolute; z-index: 2; pointer-events: auto; border: 0; padding: 0;
+  border-radius: 50%; background: transparent; cursor: pointer; touch-action: manipulation;
+}
+.vn-act-head:focus-visible { outline: 2px dashed #925c6c; outline-offset: -4px; }
+.vn-poke-note {
+  position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); bottom: 105px;
+  width: max-content; max-width: 85%; padding: .4em 1em; border-radius: 12px; background: #fff9ed;
+  color: #593d42; box-shadow: 0 2px 8px #34222b30; pointer-events: none;
+}

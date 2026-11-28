@@ -1,0 +1,55 @@
+name: Linux installation
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  portal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check Linux scripts and JavaScript syntax
+        run: |
+          for file in scripts/*.sh; do bash -n "$file"; done
+          for file in public/*.js; do node --check "$file"; done
+      - name: Install in a new user data directory and test the portal
+        run: |
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/test-config" XDG_DATA_HOME="$RUNNER_TEMP/test-data"
+          bash scripts/setup.sh --existing-gateway
+          bash scripts/start.sh >"$RUNNER_TEMP/portal.log" 2>&1 &
+          portal_pid=$!
+          trap 'kill "$portal_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-delay 1 --retry-connrefused http://127.0.0.1:17868/ -o "$RUNNER_TEMP/index.html"
+          grep -q '青笺' "$RUNNER_TEMP/index.html"
+          curl --fail --silent --show-error http://127.0.0.1:17868/api/status -o "$RUNNER_TEMP/status.json"
+          "$XDG_DATA_HOME/qingjian-qq/venv/bin/python" -m unittest discover -s tests -v
+
+  managed-login:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install Linux QQ and verify the local login desktop
+        run: |
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/managed-config" XDG_DATA_HOME="$RUNNER_TEMP/managed-data"
+          bash scripts/setup.sh
+          bash scripts/start.sh >"$RUNNER_TEMP/managed-portal.log" 2>&1 &
+          portal_pid=$!
+          trap 'kill "$portal_pid" 2>/dev/null || true; bash scripts/start.sh --stop-gateway || true' EXIT
+          curl -fsS --retry 90 --retry-delay 1 --retry-connrefused http://127.0.0.1:17868/ -o /dev/null
+          curl -fsS --retry 45 --retry-delay 1 --retry-connrefused http://127.0.0.1:6080/vnc.html -o /dev/null
+          container="qingjian-qq-openqq-$(id -u)"
+          docker exec "$container" dpkg-query -W linuxqq
+          docker exec "$container" sh -c 'for i in $(seq 1 45); do pgrep -x qq >/dev/null && exit 0; sleep 1; done; exit 1'
+          test "$(docker port "$container" 6080/tcp)" = "127.0.0.1:6080"
+          test "$(docker port "$container" 3001/tcp)" = "127.0.0.1:3001"

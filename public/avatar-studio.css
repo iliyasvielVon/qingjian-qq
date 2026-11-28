@@ -1,0 +1,75 @@
+.av-page { margin:0; min-height:100dvh; display:grid; place-items:center; background:linear-gradient(125deg,#f2efe6,#e6eae2); }
+#avatar-page { width:min(1020px,100%); }
+.av-shell { --a-ink:#3d302b; --a-muted:#75675b; --a-line:#dcd2c1; --a-dark:#344c40; --a-tint:#eddfd4;
+  box-sizing:border-box; color:var(--a-ink); background:#fcf9f1; font:14px/1.55 "Microsoft YaHei","PingFang SC",sans-serif;
+  border:1px solid #bfb6a5; padding:0; border-radius:17px; width:min(940px,calc(100vw - 26px)); max-width:none;
+  max-height:calc(100dvh - 26px); overflow:auto; box-shadow:0 22px 80px #25312940; }
+.av-shell *, .av-shell *::before { box-sizing:border-box; }
+.av-shell::backdrop { background:#20322b75; backdrop-filter:blur(5px); }
+.av-shell[open], .av-inline { display:block; }
+.av-inline { margin:16px auto; }
+.av-shell [hidden] { display:none !important; }
+.av-shell[data-preset=aoi] { --a-tint:#eae0ec; }
+.av-header { display:flex; align-items:center; justify-content:space-between; min-height:56px; padding:12px 19px; border-bottom:1px solid var(--a-line); }
+.av-heading { display:flex; align-items:baseline; gap:13px; }
+.av-brand { font-family:"STSong","SimSun",serif; font-weight:700; letter-spacing:.12em; font-size:17px; color:#385140; }
+.av-header h2 { font-size:14px; font-weight:500; margin:0; border-left:1px solid var(--a-line); padding-left:13px; }
+.av-shell button,.av-filepick label { cursor:pointer; font:inherit; color:inherit; }
+.av-shell button:focus-visible,.av-shell select:focus-visible,.av-filepick label:focus-within,.av-render:focus-visible {
+ outline:2px solid #487a5e; outline-offset:2px; }
+.av-close { font:24px/1 sans-serif !important; background:transparent; border:0; width:33px; height:33px; }
+.av-layout { display:grid; grid-template-columns:minmax(0,1fr) 184px; min-height:0; }
+.av-canvas-wrap { position:relative; min-height:0; isolation:isolate; overflow:hidden;
+  height:clamp(274px,65dvh,625px); background:radial-gradient(ellipse at 48% 39%,#fffaf0 0%,var(--a-tint) 77%,#d1c8b9 115%); }
+.av-canvas-wrap::before { content:""; position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(ellipse 36% 7% at 50% 85%,#9b856113,transparent 91%); }
+.av-render { display:block; position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
+.av-render:active { cursor:grabbing; }
+.av-message { position:absolute; left:50%; top:44%; transform:translate(-50%,-50%); text-align:center; max-width:90%; width:max-content;
+  padding:9px 14px; border:1px solid #d4c9b8; background:#fcfaf3f0; border-radius:10px; color:#655447; font-size:13px; }
+.av-message:empty { display:none; }
+.av-message button { border:0; background:transparent; color:#27543b; text-decoration:underline; }
+.av-tools { position:absolute; bottom:13px; left:12px; right:12px; display:flex; justify-content:space-between; gap:10px; pointer-events:none; }
+.av-angles,.av-zoom { display:flex; align-items:center; padding:3px; background:#fffcf3ed; border:1px solid #c9baa6; border-radius:9px;
+  box-shadow:0 2px 6px #66553e11; pointer-events:auto; }
+.av-tools button { border:0; background:transparent; border-radius:6px; min-height:31px; min-width:32px; padding:3px 9px; font-size:12px; }
+.av-tools button:hover:enabled,.av-turn:hover:enabled,.av-filepick label:hover { background:#eae9dc; }
+.av-shell button:disabled { opacity:.5; cursor:default; }
+.av-side { display:flex; flex-direction:column; align-items:stretch; padding:19px 17px; gap:14px; border-left:1px solid var(--a-line); }
+.av-id h3 { margin:0; font:600 23px/1.4 "STSong","SimSun",serif; overflow-wrap:anywhere; }
+.av-kind { font-size:12px; color:var(--a-muted); margin:3px 0 0; }
+.av-source { margin:0; overflow:hidden; border-radius:8px; border:1px solid var(--a-line); background:#f3ede2; }
+.av-source canvas { display:block; width:100%; height:auto; max-height:19dvh; object-fit:contain; }
+.av-source figcaption { font-size:11px; color:var(--a-muted); padding:3px 8px; text-align:center; background:#faf7ef; }
+.av-mode label { display:flex; flex-direction:column; color:var(--a-muted); font-size:12px; gap:4px; }
+.av-mode select { background:#fbf8f0; color:var(--a-ink); padding:5px; width:100%; border:1px solid var(--a-line); border-radius:7px; }
+.av-filepick label,.av-actions button { display:block; text-align:center; width:100%; padding:7px 8px; border-radius:8px; border:1px solid #cfc4b2; background:#fcfaf2; }
+.av-filepick label { position:relative; }
+.av-example { width:100%; border:1px solid var(--a-line); border-radius:7px; padding:6px; background:#fbf8f0; color:var(--a-ink); margin:0 0 7px; }
+@media(max-width:650px) { .av-example { padding:3px; margin-bottom:4px; } }
+.av-filepick input { cursor:pointer; position:absolute; inset:0; opacity:0; width:100%; }
+.av-actions { display:grid; gap:8px; margin-top:auto; }
+.av-actions .av-export,.av-actions .av-turn[aria-pressed=true] { border-color:#334e40; color:#fffdf3; background:var(--a-dark); }
+.av-actions .av-export:hover:enabled { background:#46634f; }
+@media(max-width:650px) {
+  .av-inline { margin:0 auto; width:100%; min-height:100dvh; max-height:none; border:0; border-radius:0; }
+  .av-header { min-height:45px; padding:7px 13px; }
+  .av-layout { grid-template-columns:1fr; }
+  .av-canvas-wrap { height:clamp(245px,52dvh,450px); }
+  .av-side { display:grid; grid-template-columns:68px minmax(60px,1fr) minmax(94px,auto); gap:7px 13px; padding:11px 14px; border:0; border-top:1px solid var(--a-line); align-items:center; }
+  .av-source { grid-column:1; grid-row:1 / span 3; }
+  .av-source canvas { max-height:66px; }
+  .av-source figcaption { font-size:10px; line-height:1.5; }
+  .av-id,.av-mode,.av-filepick { grid-column:2; }
+  .av-id { grid-row:1; }
+  .av-id h3 { font-size:17px; }
+  .av-filepick label { padding:3px; font-size:12px; }
+  .av-actions { grid-row:1/span 3; grid-column:3; margin:0; }
+  .av-actions button { font-size:12px; }
+  .av-tools button { min-height:33px; }
+}
+@media(max-height:550px) and (min-width:651px) {
+  .av-canvas-wrap { height:74dvh; }
+  .av-side { padding:7px 13px; gap:5px; }
+  .av-source canvas { max-height:66px; }
+}

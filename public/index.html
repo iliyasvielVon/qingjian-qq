@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#204637">
+  <meta name="color-scheme" content="light">
+  <title>青笺 · QQ 会话</title>
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./sidebar.css">
+  <link rel="stylesheet" href="./group-backgrounds.css">
+  <script src="./qq-bridge.js" defer></script>
+  <script src="./demo.js" defer></script>
+  <script src="./vendor/markdown-it.min.js" defer></script>
+  <script src="./viewers.js" defer></script>
+  <script src="./rich-messages.js" defer></script>
+  <script src="./sidebar.js" defer></script>
+  <script src="./group-backgrounds.js" defer></script>
+  <link rel="stylesheet" href="./vn-stage.css">
+  <link rel="stylesheet" href="./vn-context-board.css">
+  <link rel="stylesheet" href="./vn-actor-interactions.css">
+  <link rel="stylesheet" href="./vn-portraits.css">
+  <link rel="stylesheet" href="./avatar-studio.css">
+  <script src="./avatar-studio.js" defer></script>
+  <script src="./vn-portraits.js" defer></script>
+  <script src="./vn-motion.js" defer></script>
+  <script src="./vn-context-board.js" defer></script>
+  <script src="./vn-actor-interactions.js" defer></script>
+  <script src="./vn-stage.js" defer></script>
+  <link rel="stylesheet" href="./chat-composer.css">
+  <script src="./chat-composer.js" defer></script>
+  <script src="./read-receipts.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <svg class="icon-sheet" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 11.3a7.9 7.9 0 0 1-8.2 8c-1.1 0-2.3-.2-3.3-.6l-4.8 1.4 1.4-4.5a7.6 7.6 0 0 1-1.4-4.3c0-4.4 3.6-7.8 8.1-7.8s8.2 3.4 8.2 7.8Z"/><path d="M8.9 10.1h6.8m-6.8 3.3h4.5"/></symbol>
+    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="10" cy="8.5" r="3.1"/><path d="M3.8 19.2v-1.4c0-2.5 2.6-4.5 6.2-4.5s6.3 2 6.3 4.5v1.4m-.9-13.5a3 3 0 0 1 0 5.8m2.2 2.8c1.8.7 2.7 1.9 2.7 3.7v1.2"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7.5h5m4 0h7m-16 9h9m4 0h3"/><circle cx="11" cy="7.5" r="2.3"/><circle cx="15" cy="16.5" r="2.3"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.3"/><path d="m15.1 15.1 4.6 4.6"/></symbol>
+    <symbol id="i-sidebar-close" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 5v14m7-10-3 3 3 3"/></symbol>
+    <symbol id="i-sidebar-open" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M9 5v14m4-10 3 3-3 3"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.8 5.8-6.1 6.2 6.1 6.2"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.4"/><path d="M8.7 14.1a3.8 3.8 0 0 0 6.6 0"/><circle cx="9.2" cy="9.4" r=".75" fill="currentColor" stroke="none"/><circle cx="14.8" cy="9.4" r=".75" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m4 11 15.8-6.6-5.4 15.4-3.6-6.8L4 11Zm6.8 2 9-8.6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4m-5 6-1.5 1.5a3.5 3.5 0 0 1-5-5L7 9a3.5 3.5 0 0 1 5 0m0 6a3.5 3.5 0 0 0 5 0l3.5-3.5a3.5 3.5 0 0 0-5-5L14 8"/></symbol>
+  </svg>
+  <div id="app" data-mobile-view="list">
+    <div class="sidebar-corner" hidden>
+      <button type="button" id="sidebar-restore" aria-label="展开侧边栏" title="展开侧边栏" aria-controls="main-nav conversation-sidebar" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-sidebar-open"></use></svg></button>
+    </div>
+    <nav id="main-nav" class="rail" aria-label="主导航">
+      <div class="brand-sign" title="青笺" aria-label="青笺"><span class="brand-mark" aria-hidden="true"></span></div>
+      <div class="rail-items">
+        <button type="button" class="rail-button active" id="nav-chat" aria-label="全部会话" title="全部会话"><svg class="icon"><use href="#i-chat"></use></svg></button>
+        <button type="button" class="rail-button" id="nav-contacts" aria-label="好友" title="好友"><svg class="icon"><use href="#i-people"></use></svg></button>
+      </div>
+      <div class="rail-bottom">
+        <button type="button" class="rail-button" id="connection-button" aria-label="连接设置" title="连接设置"><svg class="icon"><use href="#i-settings"></use></svg></button>
+        <button type="button" class="profile-button" id="profile-button" aria-label="账户与连接" title="账户与连接"><span class="avatar self-avatar" id="self-avatar">我</span></button>
+      </div>
+    </nav>
+
+    <aside id="conversation-sidebar" class="sidebar" aria-label="会话列表">
+      <header class="side-top">
+        <div class="masthead"><span aria-hidden="true" class="brand-mark mobile-mark"></span><h1>青笺</h1></div>
+        <button type="button" class="status-pill" id="connection-status" title="查看连接设置"><span id="connection-status-text">演示模式</span></button>
+      </header>
+      <div class="side-tools">
+        <label class="search-wrap" for="search"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input type="search" id="search" placeholder="搜索会话" aria-label="搜索会话" autocomplete="off" spellcheck="false"></label>
+        <div class="filters" id="filters" aria-label="会话类型">
+          <button type="button" data-filter="all" class="active" aria-pressed="true">全部</button>
+          <button type="button" data-filter="friend" aria-pressed="false">好友</button>
+          <button type="button" data-filter="group" aria-pressed="false">群聊</button>
+        </div>
+      </div>
+      <div class="list-heading">
+        <h2>会话</h2><span id="chat-count"></span>
+        <button type="button" class="icon-button" id="sidebar-collapse" aria-label="收起侧边栏" title="收起侧边栏，可在左上角展开" aria-controls="main-nav conversation-sidebar" aria-expanded="true"><svg class="icon" aria-hidden="true"><use href="#i-sidebar-close"></use></svg></button>
+      </div>
+      <div class="conversations" id="conversations" aria-label="会话"></div>
+    </aside>
+
+    <main class="chat" aria-label="当前会话">
+      <header class="chat-head">
+        <button type="button" class="icon-button mobile-back" id="back-button" aria-label="返回会话列表"><svg class="icon"><use href="#i-back"></use></svg></button>
+        <div id="conversation-avatar" class="avatar header-avatar av-pine" aria-hidden="true">笺</div>
+        <button type="button" class="stage-toggle" id="stage-toggle" hidden>舞台模式</button>
+        <div class="chat-head-copy"><h2 id="conversation-title">选择会话</h2><p id="conversation-subtitle"></p></div>
+      </header>
+      <div class="message-scroll" id="messages" role="log" aria-label="聊天消息" aria-live="polite" aria-relevant="additions"></div>
+      <div class="composer-area">
+        <form id="composer" class="composer" autocomplete="off">
+          <div id="compose-recorder" class="compose-items" hidden><span role="status"></span>
+            <button id="compose-record-stop" type="button">完成录音</button><button id="compose-record-cancel" type="button">取消</button></div>
+          <div id="compose-items" class="compose-items" hidden></div>
+          <textarea id="draft" maxlength="10000" rows="2" placeholder="写一条消息…" aria-label="消息内容"></textarea>
+          <div class="composer-controls">
+            <div class="compose-more-anchor">
+              <button type="button" id="compose-more" class="icon-button" aria-label="添加附件" title="添加附件" aria-expanded="false" aria-controls="compose-menu" hidden>＋</button>
+              <div id="compose-menu" class="compose-menu" role="group" aria-label="附件类型" hidden>
+                <button type="button" data-kind="image">图片 / 动图</button><button type="button" data-kind="video">视频</button>
+                <button type="button" id="compose-record" hidden>录制语音</button><button type="button" data-kind="record">语音文件</button><button type="button" data-kind="file">文件</button>
+              </div>
+              <input type="file" id="compose-file" hidden>
+            </div>
+            <div class="emoji-anchor">
+              <button type="button" class="icon-button emoji-trigger" id="emoji-button" aria-label="选择表情" title="选择表情" aria-expanded="false" aria-controls="emoji-panel"><svg class="icon"><use href="#i-smile"></use></svg></button>
+              <div id="emoji-panel" class="emoji-panel" role="group" aria-label="常用表情" hidden>
+                <button type="button" data-native="dice" hidden>骰子</button><button type="button" data-native="rps" hidden>猜拳</button>
+                <button type="button" data-face="14" hidden>微笑</button><button type="button" data-face="13" hidden>呲牙</button><button type="button" data-face="9" hidden>大哭</button><button type="button" data-face="76" hidden>赞</button>
+                <button type="button" data-emoji="🙂">🙂</button><button type="button" data-emoji="🌿">🌿</button><button type="button" data-emoji="✨">✨</button><button type="button" data-emoji="🎞️">🎞️</button><button type="button" data-emoji="👍">👍</button><button type="button" data-emoji="❤️">❤️</button>
+              </div>
+            </div>
+            <span class="composer-hint" id="composer-hint" role="status"></span>
+            <button type="submit" class="send-button" id="send-button">发送<svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
+          </div>
+        </form>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="forward-picker" class="forward-picker" aria-labelledby="forward-heading">
+    <form id="forward-form">
+      <h2 id="forward-heading">转发给</h2><p id="forward-description"></p>
+      <input type="search" id="forward-search" placeholder="搜索好友或群聊" aria-label="搜索好友或群聊" autocomplete="off">
+      <select id="forward-target" size="6" aria-label="选择接收会话"></select>
+      <div id="forward-status" role="status"></div>
+      <footer><button type="button" id="forward-cancel">取消</button><button type="submit" id="forward-confirm" disabled>转发</button></footer>
+    </form>
+  </dialog>
+  <dialog id="forward-viewer" class="record-viewer" aria-labelledby="record-title">
+    <header class="viewer-head">
+      <button type="button" class="viewer-icon" id="record-back" aria-label="返回上一级聊天记录" title="返回" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg></button>
+      <h2 id="record-title">聊天记录</h2>
+      <button type="button" class="viewer-icon" id="record-close" aria-label="关闭聊天记录" title="关闭"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </header>
+    <div id="record-pages"></div>
+  </dialog>
+  <dialog id="photo-viewer" class="photo-viewer" aria-label="图片查看器">
+    <div id="photo-stage" tabindex="0" aria-label="图片预览">
+      <div id="photo-canvas"></div>
+    </div>
+    <div class="photo-meta">
+      <span id="photo-count" aria-live="polite"></span>
+      <button type="button" class="viewer-icon" id="photo-close" aria-label="关闭图片" title="关闭图片"><svg class="icon" aria-hidden="true"><use href="#i-x"></use></svg></button>
+    </div>
+    <button type="button" id="photo-prev" class="photo-step" aria-label="上一张" title="上一张">‹</button>
+    <button type="button" id="photo-next" class="photo-step" aria-label="下一张" title="下一张">›</button>
+    <div class="photo-toolbar" role="group" aria-label="缩放">
+      <button type="button" id="photo-less" aria-label="缩小" title="缩小">−</button>
+      <output id="photo-percent" aria-label="缩放比例"></output>
+      <button type="button" id="photo-more" aria-label="放大" title="放大">＋</button>
+      <button type="button" id="photo-fit">适应窗口</button>
+    </div>
+  </dialog>
+
+  <dialog class="connection-dialog" id="connection-dialog" aria-labelledby="connection-heading">
+    <div class="dialog-inner">
+      <div class="dialog-heading"><span class="dialog-symbol"><svg class="icon" aria-hidden="true"><use href="#i-link"></use></svg></span><button type="button" class="icon-button" id="close-dialog" aria-label="关闭"><svg class="icon"><use href="#i-x"></use></svg></button></div>
+      <h2 id="connection-heading">连接 QQ</h2>
+      <p id="connection-note">连接你已登录个人 QQ 的 OneBot 11 服务。</p>
+      <button type="button" id="managed-button" class="managed-action" hidden>连接本机 QQ</button>
+      <form id="connect-form" method="dialog" autocomplete="off">
+        <label for="server-url">WebSocket 地址</label>
+        <input id="server-url" type="url" inputmode="url" placeholder="ws://127.0.0.1:3001" required spellcheck="false" autocomplete="off">
+        <label for="token">访问令牌 <small>按服务端设置填写</small></label>
+        <input id="token" type="password" placeholder="Access token" autocomplete="off" spellcheck="false">
+
+        <button type="submit" id="connect-button" class="primary-action">连接</button>
+      </form>
+      <p id="connection-error" class="connection-error" role="status"></p>
+      <div class="dialog-actions"><button type="button" id="demo-button" class="text-action">使用演示会话</button><button type="button" id="disconnect-button" class="text-action" hidden>断开连接</button></div>
+    </div>
+  </dialog>
+</body>
+</html>

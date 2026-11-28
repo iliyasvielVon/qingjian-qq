@@ -1,0 +1,67 @@
+.group-scene-trigger {
+  margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: 7px;
+  padding: 8px 12px; min-height: 38px; border: 1px solid #d7dfd2; border-radius: 10px;
+  background: #fafbf5; color: #3b5843; font-size: 13px;
+}
+.group-scene-trigger:hover { background: #eaf0e5; }
+.group-scene-trigger .icon { width: 19px; height: 19px; }
+
+.chat.has-group-background { position: relative; isolation: isolate; }
+.group-scene-background {
+  position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1;
+  display: block; object-fit: cover; object-position: center center; pointer-events: none;
+}
+.has-group-background .message-scroll { background: transparent; }
+.has-group-background .chat-head { background: rgb(251 251 246 / 94%); }
+.has-group-background .composer-area { background: linear-gradient(transparent, rgb(248 247 241 / 38%)); }
+.has-group-background .composer { background: rgb(255 255 251 / 97%); box-shadow: 0 4px 18px #13271e24; }
+.has-group-background .message-meta, .has-group-background .date-separator {
+  background: rgb(255 255 250 / 94%); color: #3c5142; border-radius: 12px; padding: 2px 8px;
+}
+.has-group-background .message-meta time { color: #546357; }
+.has-group-background .date-separator { width: max-content; max-width: 100%; }
+.has-group-background .date-separator::before, .has-group-background .date-separator::after { display: none; }
+.has-group-background .message-scroll > .empty-state:only-child {
+  display: block; width: fit-content; height: auto; margin: 32px auto; border-radius: 12px;
+  background: rgb(255 255 250 / 94%); padding: 8px 14px; color: #3c5142;
+}
+
+.group-scene-dialog {
+  margin: auto; width: min(460px, calc(100vw - 28px)); max-height: calc(100dvh - 28px);
+  overflow: auto; overscroll-behavior: contain; color: var(--ink); background: var(--panel);
+  border: 1px solid var(--line); border-radius: 18px; padding: 20px;
+  box-shadow: 0 22px 80px rgb(22 50 31 / 25%);
+}
+.group-scene-dialog::backdrop { background: rgb(22 38 30 / 40%); }
+.group-scene-dialog header { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+.group-scene-dialog header > div { min-width: 0; }
+.group-scene-dialog h2 { font: 600 23px/1.4 var(--serif); margin: 0; }
+.scene-group-name { margin: 3px 0 16px; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.group-scene-dialog .scene-close { flex: none; }
+.scene-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.scene-choices button {
+  min-width: 0; position: relative; display: grid; gap: 0; padding: 3px; border: 1px solid var(--line);
+  background: #fffefa; color: var(--ink); border-radius: 12px; font-size: 14px; text-align: start;
+}
+.scene-choices button > span:last-child { padding: 7px 8px 5px; }
+.scene-preview { display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 8px; background: #e9ebdf center / cover no-repeat; }
+
+
+.scene-choices button:hover, .scene-choices button[aria-pressed="true"] { border-color: #69876e; }
+.scene-choices button[aria-pressed="true"] { background: #e5eddf; box-shadow: inset 0 0 0 1px #69876e; }
+.scene-choices button[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 8px; right: 8px; width: 21px; height: 21px;
+  display: grid; place-items: center; border-radius: 50%; background: #2c543c; color: #fff; font-weight: 700;
+}
+.scene-actions { display: flex; gap: 10px; margin-top: 15px; }
+.scene-actions button { border: 1px solid var(--line); border-radius: 9px; min-height: 40px; padding: 6px 13px; font-size: 13px; background: #f4f5ed; }
+.scene-actions .scene-upload { background: var(--pine); color: #fffff7; border-color: var(--pine); }
+.scene-actions .scene-upload:hover { background: var(--pine-deep); }
+.scene-actions button:disabled, .scene-choices button:disabled { opacity: .62; }
+.scene-status { min-height: 18px; margin: 10px 0 0; font-size: 12px; color: var(--muted); }
+@media (max-width: 700px) {
+  .group-scene-trigger { width: 42px; height: 42px; padding: 0; justify-content: center; }
+  .group-scene-trigger span { display: none; }
+  .group-scene-dialog { padding: 17px; }
+  .group-scene-dialog .scene-close, .scene-actions button { min-height: 44px; }
+}

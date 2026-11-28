@@ -1,0 +1,26 @@
+.forward-picker {margin:auto;width:min(350px,calc(100vw - 32px));padding:17px;border:1px solid #bfae94;border-radius:16px;color:#493e34;background:#fffbf5}
+.forward-picker::backdrop {background:#24201c50}
+.forward-picker form {display:grid;gap:8px}
+.forward-picker h2,.forward-picker p {margin:0}.forward-picker h2 {font:600 21px var(--serif,serif)}
+.forward-picker p,.forward-picker [role=status] {font-size:13px;overflow-wrap:anywhere}
+.forward-picker input,.forward-picker select {padding:7px;border:1px solid #c8bdab;border-radius:8px;color:inherit;background:white}
+.forward-picker option {padding:5px}
+.forward-picker footer {display:flex;justify-content:flex-end;gap:6px}
+.forward-picker button {padding:6px 13px;border:1px solid #bfaf97;border-radius:8px}
+.forward-picker button[type=submit] {background:#3a5948;color:white}
+.forward-picker button:disabled {opacity:.55}
+.compose-more-anchor {position:relative;display:inline-flex;flex:none}
+#compose-more {width:34px;height:34px;font:500 24px/1 var(--sans,sans-serif)}
+.compose-menu {position:absolute;z-index:8;bottom:calc(100% + 8px);left:0;width:max-content;max-width:calc(100vw - 28px);padding:5px;border:1px solid #c9bea9;border-radius:12px;background:#fffbf3;box-shadow:0 6px 20px #32233129;color:#4b3a36}
+.compose-menu button {display:block;width:100%;border:0;border-radius:7px;padding:8px 14px;text-align:start;background:transparent;color:inherit;font:inherit;white-space:nowrap}
+.compose-menu button:is(:hover,:focus-visible) {background:#eee6d9}
+.compose-items {display:flex;align-items:center;flex-wrap:wrap;gap:4px;max-height:90px;overflow:auto;flex-basis:100%;width:100%;min-width:0;padding:3px 2px}
+.compose-chip {display:inline-flex;align-items:center;gap:5px;max-width:100%;box-sizing:border-box;padding:3px 6px 3px 9px;border:1px solid #c7b89f;border-radius:8px;background:#f5eddf;color:#574842;font:500 12px/1.4 var(--sans,sans-serif)}
+.compose-chip span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.compose-chip button {flex:none;border:0;border-radius:6px;background:transparent;color:inherit;font-size:17px;cursor:pointer}
+.chat.qingjian-stage .compose-menu {left:auto;right:0}
+#emoji-panel:has([data-face]:not([hidden])) {width:min(252px,calc(100vw - 32px));flex-wrap:wrap}
+#compose-recorder {font:500 13px/1.6 var(--sans,sans-serif);color:#864452}
+#compose-recorder button {padding:3px 8px;border:1px solid #baaa94;border-radius:7px;background:#fff9ec;color:inherit}
+#emoji-panel [data-native],#emoji-panel [data-face] {font:500 13px/1.4 var(--sans,sans-serif);width:auto;min-width:37px}
+.member-title {padding:1px 5px;border:1px solid #d3c5aa;border-radius:5px;color:#675439;font-size:11px}
