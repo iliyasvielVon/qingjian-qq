@@ -155,6 +155,27 @@
     player.preload = 'none';
     player.setAttribute('aria-label', '聊天视频');
     if (poster) player.poster = poster;
+    const surface = element('span', 'video-surface');
+    const start = element('button', 'video-start');
+    start.type = 'button';
+    const glyph = element('span', 'video-start-icon', '▶');
+    glyph.setAttribute('aria-hidden', 'true');
+    start.append(glyph);
+    surface.append(player, start);
+    function syncStart() {
+      start.hidden = !player.paused && !player.ended;
+      start.setAttribute('aria-label', player.ended ? '重新播放视频' : player.currentTime > 0 ? '继续播放视频' : '播放视频');
+    }
+    function playVideo() {
+      player.play().catch(syncStart);
+    }
+    start.addEventListener('click', event => {
+      event.stopPropagation();
+      if (event.detail === 0) player.focus({preventScroll:true});
+      playVideo();
+    });
+    for (const event of ['play', 'pause', 'ended', 'emptied']) player.addEventListener(event, syncStart);
+    syncStart();
 
     const progress = mediaLoading('');
     progress.hidden = true;
@@ -186,9 +207,9 @@
         const retry = element('button', 'chat-sticker-load', '重新加载');
         retry.type = 'button';
         retry.addEventListener('click', () => {
-          box.replaceChildren(player, progress);
+          box.replaceChildren(surface, progress);
           player.load();
-          player.play().catch(() => {}); // Keep native controls if the browser requests another gesture.
+          playVideo();
         });
         status.append(retry);
       }
@@ -199,7 +220,7 @@
     player.addEventListener('loadedmetadata', () => {
       player.dispatchEvent(new Event('chat-layout', {bubbles: true}));
     });
-    box.append(player, progress);
+    box.append(surface, progress);
     player.src = src;
     return box;
   }

@@ -77,7 +77,7 @@
       const lines = Array.isArray(body.news) ? body.news.map(line => shortText(line?.text)).filter(Boolean) : [];
       const summary = shortText(body.summary);
       const title = shortText(body.source) || shortText(obj.prompt) || '聊天记录';
-      return { type: 'forward', format: 'ark', id: resourceId(body.resid ?? body.res_id ?? body.uniseq ?? meta.detail?.resid), outerId: '', title, preview: lines.slice(0, 20),
+      return { type: 'forward', format: 'ark', id: resourceId(body.resid, body.res_id, body.uniseq, meta.detail?.resid), outerId: '', title, preview: lines.slice(0, 20),
         summary, rows: [], text: title };
     }
     const title = shortText(body.title) || shortText(obj.prompt)
@@ -163,15 +163,19 @@
           text: body.text, parts: body.parts || [{type: 'text', text: body.text}] });
       }
     }
-    const id = resourceId(data.id ?? data.resid ?? data.res_id);
+    const id = resourceId(data.id, data.resid, data.res_id);
     return { type: 'forward', format: 'native', id, outerId: '', title: '合并转发',
       preview: [], summary: '', rows, text: '[合并转发]' };
   }
 
-  function resourceId(value) {
-    if (typeof value !== 'string' && !Number.isSafeInteger(value)) return '';
-    const id = String(value).trim();
-    return id && id.length <= 1024 && !/[\x00-\x1f\x7f]/.test(id) ? id : '';
+  function resourceId(...values) {
+    for (const value of values) {
+      if (typeof value !== 'string' && !Number.isSafeInteger(value)) continue;
+      const id = String(value);
+      if (/^[A-Za-z0-9+_=-][A-Za-z0-9+_./=-]{0,511}$/.test(id) && !id.includes('..') &&
+          !/[\r\n]/.test(id)) return id;
+    }
+    return '';
   }
 
   function forwardId(value) {
@@ -478,8 +482,24 @@
       });
     }
 
+    async listContacts(action) {
+      const session = this.session;
+      const retryDelays = [600, 1400, 3000];
+      for (let attempt = 0; ; attempt++) {
+        if (!session || this.session !== session) throw new Error('连接已取消。');
+        try {
+          return await this.request(action);
+        } catch (error) {
+          // OpenQQ may still be building its friend cache just after login.
+          const warmingUp = action === 'get_friend_list' && error.code === 1500;
+          if ((!warmingUp && error.code !== 1503) || attempt >= retryDelays.length) throw error;
+          await new Promise(resolve => setTimeout(resolve, retryDelays[attempt]));
+        }
+      }
+    }
+
     async list() {
-      const [friends, groups] = await Promise.all([this.request('get_friend_list'), this.request('get_group_list')]);
+      const [friends, groups] = await Promise.all([this.listContacts('get_friend_list'), this.listContacts('get_group_list')]);
       if (!Array.isArray(friends) || !Array.isArray(groups)) throw new Error('网关返回的联系人列表格式有误。');
       return [
         ...friends.filter(row => row && /^[1-9]\d*$/.test(String(row.user_id))).map(row => ({
@@ -528,7 +548,7 @@
       if (part?.rows?.length) return Promise.resolve({ status: 'ok', rows: part.rows });
       const ids = [...new Set([resourceId(part?.id), forwardId(part?.outerId)].filter(Boolean))];
       if (!ids.length || !session?.profile) return Promise.resolve(unavailable);
-      const key = ids.join(':');
+      const key = JSON.stringify(ids);
       const cached = session.forwards.get(key);
       if (cached && (!cached.retryAt || (!retry && cached.retryAt > Date.now()))) return cached.result;
       if (session.forwardPending >= 64) return Promise.resolve(unavailable);
@@ -544,7 +564,7 @@
           try {
             const result = await this.request('get_forward_msg', {id});
             if (this.session !== session) return unavailable;
-            const rows = forwardPart({ content: result?.messages }, 0).rows;
+            const rows = forwardPart({content: Array.isArray(result) ? result : result?.messages}, 0).rows;
             if (rows.length) return {status: 'ok', rows};
           } catch (error) {
             if (error.code === 1501 || error.code === 'TIMEOUT') status = 'timeout';

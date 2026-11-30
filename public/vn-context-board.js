@@ -53,7 +53,9 @@
     folder.innerHTML='<header><h2 id="qcb-folder-title">合并转发的聊天记录</h2><button type="button" class="qcb-close" aria-label="收起合并转发的聊天记录">×</button></header><div class="qcb-index"></div><div class="qcb-launch" hidden></div>';
     const index=folder.querySelector('.qcb-index'),launch=folder.querySelector('.qcb-launch');
     archiveAnchor.append(folder);chat.append(shell);
-    const rows=new Map(), archives=new Map(), seenRead=new Set();
+    const rows=new Map(), archives=new Map(), seenRead=new Set(), nearRows=new Set();
+    const historyBatch=40;
+    let firstRow=0, historyFrame=0;
     let ctx=null,scope='',session=null,events={},source=null,reading=false,pinned=false,opened=false;
     let follow=true, topRatio=.33, yaw=-10, drag=null, maxTravel=0, boundsTop=0, frameId=0;
     let lastFolderKey=null, readPrefix='';
@@ -120,6 +122,7 @@
         measure();
         if(!opened){opened=true;follow=true;log.scrollTop=log.scrollHeight;}
         hydrateVisible();
+        scheduleOlder();
         if(focus)grip.focus({preventScroll:true});
       } else {
         for(const media of log.querySelectorAll('video,audio')) media.pause();
@@ -176,7 +179,14 @@
     }
     function isAtEnd(){return log.scrollHeight-log.clientHeight-log.scrollTop<28}
     function scrollEnd(){if(follow)log.scrollTop=log.scrollHeight}
-    log.addEventListener('scroll',()=>{follow=isAtEnd()},{passive:true});
+    log.addEventListener('scroll',()=>{follow=isAtEnd();scheduleOlder()},{passive:true});
+    log.addEventListener('keydown',event=>{
+      if(event.key==='Home' && firstRow && reading){
+        prependOlder(firstRow);
+        log.scrollTop=0;
+        follow=isAtEnd();
+      }
+    });
     log.addEventListener('load',()=>{if(reading)scrollEnd()},true);
     function hydrate(row) {
       if(!reading||row.full||!events.messageBubble)return;
@@ -184,19 +194,16 @@
       row.body.replaceChildren(events.messageBubble(row.msg));
     }
     const nearby=new IntersectionObserver(entries=>{
-      if(!reading)return;
-      for(const entry of entries)if(entry.isIntersecting){
-        const row=rows.get(entry.target.dataset.messageId);if(row)hydrate(row);
+      for(const entry of entries){
+        const row=rows.get(entry.target.dataset.messageId);
+        if(row?.node!==entry.target)continue;
+        if(entry.isIntersecting){nearRows.add(row);hydrate(row)}
+        else nearRows.delete(row);
       }
-      scrollEnd();
+      if(reading)scrollEnd();
     },{root:log,rootMargin:'70px'});
     function hydrateVisible(){
-      const view=log.getBoundingClientRect();
-      for(const row of rows.values()){
-        if(row.full)continue;
-        const r=row.node.getBoundingClientRect();
-        if(r.bottom>=view.top-70&&r.top<=view.bottom+70)hydrate(row);
-      }
+      for(const row of nearRows)hydrate(row);
       scrollEnd();
     }
     function replay(row) {
@@ -215,7 +222,7 @@
       return (kind==='row'?hiddenRows:hiddenArchives).has(key)||storageGet(hidePrefix(kind)+key)==='1';
     }
     function rebuild() {
-      if(source){const messages=source;source=null;update(messages,events)}
+      if(source)update(source,events,true);
     }
     function announce(text,undo) {
       clearTimeout(toastTimer);
@@ -564,12 +571,13 @@
       if(key===scope&&(!next||next.session===session)){ctx=key?next:null;return}
       closeMenu();cancelPress();suppressTap=null;clearTimeout(toastTimer);toast.hidden=true;toast.replaceChildren();
       closeArchive();
+      cancelAnimationFrame(historyFrame);historyFrame=0;firstRow=0;
       const same=scope===key;
       if(!same) {
         pinned=false;syncPin();changeReading(false);
         opened=false;follow=true;seenRead.clear();archives.clear();hiddenRows.clear();hiddenArchives.clear();source=null;
         for(const row of rows.values())nearby.unobserve(row.node);
-        rows.clear();log.replaceChildren();launch.replaceChildren();index.replaceChildren();
+        rows.clear();nearRows.clear();log.replaceChildren();launch.replaceChildren();index.replaceChildren();
       } else {
         source=null;
         for(const row of rows.values()){row.full=false;row.body.replaceChildren(make('div','qcb-summary',row.msg.text||'消息'));}
@@ -585,41 +593,85 @@
         measure();syncBadge();
       }
     }
-    function update(messages,opts={}) {
-      if(!ctx)return;
-      events=opts;
-      if(source===messages)return;
-      source=messages;
-      const keptRows=new Set(),keptFiles=new Set(),hasTail=follow||!opened;
-      let next=log.firstElementChild;
-      for(const msg of messages){
+    function prependOlder(count) {
+      if(!ctx||!source||!firstRow)return;
+      const fragment=document.createDocumentFragment();
+      while(firstRow>0 && fragment.childElementCount<count){
+        const msg=source[--firstRow];
         if(msg?.id==null)continue;
         const id=String(msg.id);
-        if(!removed('row',id)){
-          keptRows.add(id);
+        if(rows.has(id)||removed('row',id))continue;
+        const row=makeRow(msg);updateRow(row,msg);rows.set(id,row);fragment.prepend(row.node);
+      }
+      if(!fragment.childElementCount)return;
+      const distanceFromBottom=follow?0:log.scrollHeight-log.scrollTop;
+      log.prepend(fragment);
+      log.scrollTop=log.scrollHeight-distanceFromBottom;
+    }
+    function scheduleOlder() {
+      if(historyFrame||!ctx||!source||!reading||!firstRow)return;
+      historyFrame=requestAnimationFrame(()=>{
+        historyFrame=0;
+        // Mount older messages only when the reader approaches the top of this page.
+        // Appending at the bottom or pinning the board keeps the current window small.
+        if(!reading||!log.clientHeight||log.scrollTop>log.clientHeight*.65)return;
+        prependOlder(historyBatch);scheduleOlder();
+      });
+    }
+    function update(messages,opts={},force=false) {
+      if(!ctx)return;
+      events=opts;
+      const previous=source;
+      if(previous===messages&&!force)return;
+      // The message store preserves existing objects on ordinary appends. A replacement
+      // anywhere in the list, including richer history for an old ID, must reconcile.
+      const append=previous?.length>0 && !force && previous.length<=messages.length &&
+        previous.every((message,i)=>message===messages[i]);
+      if(!previous?.length)firstRow=Math.max(0,messages.length-historyBatch);
+      else if(!append && firstRow){
+        const anchor=previous[firstRow]?.id;
+        const index=messages.findIndex(message=>message?.id!=null&&message.id===anchor);
+        firstRow=index>=0?index:Math.max(0,messages.length-Math.max(historyBatch,previous.length-firstRow));
+      }
+      source=messages;
+      const keptRows=append?null:new Set(),keptFiles=append?null:new Set(),hasTail=follow||!opened;
+      const tail=document.createDocumentFragment();
+      let next=append?null:log.firstElementChild, newArchive=false;
+      for(let i=append?previous.length:0;i<messages.length;i++){
+        const msg=messages[i];
+        if(msg?.id==null)continue;
+        const id=String(msg.id);
+        if(i>=firstRow&&!removed('row',id)){
+          keptRows?.add(id);
           let row=rows.get(id);
           if(!row){row=makeRow(msg);rows.set(id,row)}
           if(row.msg!==msg)updateRow(row,msg);
-          if(row.node!==next)log.insertBefore(row.node,next);
-          next=row.node.nextElementSibling;
+          if(next){
+            if(row.node!==next)log.insertBefore(row.node,next);
+            next=row.node.nextElementSibling;
+          }else tail.append(row.node);
         }
         let ordinal=0;
         for(const part of msg.parts||[]){
           if(part.type!=='forward')continue;
           const key=id+':'+(ordinal++);
           if(removed('archive',key))continue;
-          keptFiles.add(key);
+          keptFiles?.add(key);
           let entry=archives.get(key);
-          if(!entry){entry={key};archives.set(key,entry)}
+          if(!entry){entry={key};archives.set(key,entry);newArchive=true}
           entry.msg=msg;entry.part=part;entry.title=part.title||'合并转发';
         }
       }
-      for(const [id,row] of rows)if(!keptRows.has(id)){nearby.unobserve(row.node);row.node.remove();rows.delete(id)}
-      for(const key of archives.keys())if(!keptFiles.has(key))archives.delete(key);
-      if(menuOwner&&((menuOwner.row&&(menuOwner.stage?!messages.some(msg=>String(msg.id)===String(menuOwner.row.msg.id)):!keptRows.has(String(menuOwner.row.msg.id))))||(menuOwner.record&&!keptFiles.has(menuOwner.record.key))))closeMenu();
-      if(folder.open)listFolder();else syncBadge();
+      if(tail.childElementCount)log.append(tail);
+      if(!append){
+        for(const [id,row] of rows)if(!keptRows.has(id)){nearby.unobserve(row.node);nearRows.delete(row);row.node.remove();rows.delete(id)}
+        for(const key of archives.keys())if(!keptFiles.has(key))archives.delete(key);
+        if(menuOwner&&((menuOwner.row&&(menuOwner.stage?!messages.some(msg=>msg?.id!=null&&String(msg.id)===String(menuOwner.row.msg.id)):!keptRows.has(String(menuOwner.row.msg.id))))||(menuOwner.record&&!keptFiles.has(menuOwner.record.key))))closeMenu();
+      }
+      if(firstRow && rows.size<historyBatch)prependOlder(historyBatch-rows.size);
+      if(!append||newArchive){if(folder.open)listFolder();else syncBadge()}
       if(hasTail){follow=true;scrollEnd()}
-      if(reading)hydrateVisible();
+      if(reading){hydrateVisible();scheduleOlder()}
     }
     const api={setContext,update,openArchive,openMessageMenu,archiveButton:vault,isReading:()=>reading,covers};
     syncPin();changeReading(false);mounted.set(chat,api);return api;

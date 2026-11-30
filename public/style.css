@@ -238,6 +238,13 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible 
 .missing-picture { padding: 5px 9px; border: 1px dashed #c1cdbf; border-radius: 7px; background: #f7f8f3; color: #52634f; font-size: 12px; }
 .missing-picture > button { margin-inline-start: 7px; }
 .rich-video { display: inline-block; max-width: 100%; vertical-align: middle; line-height: 1.4; }
+.video-surface { position:relative; display:block; width:fit-content; max-width:100%; }
+.record-content .video-surface { width:100%; }
+/* Leave the native play, seek, volume and fullscreen controls directly accessible. */
+.video-start { position:absolute; inset:0 0 min(50px,35%); display:grid; place-items:center; color:#fff; background:transparent; border:0; border-radius:10px; cursor:pointer; }
+.video-start-icon { display:grid; place-items:center; width:48px; height:48px; padding-left:3px; border:1px solid #ffffff85; border-radius:50%; background:#18271ed9; font:22px/1 sans-serif; pointer-events:none; }
+.video-start:hover .video-start-icon, .video-start:focus-visible .video-start-icon { background:#284733; }
+.video-start:focus-visible { outline:2px solid #80a782; outline-offset:-3px; }
 .content-video, .video-poster { display: block; width: min(360px, 65vw); max-width: 100%; height: auto; max-height: 360px; object-fit: contain; border-radius: 10px; background: #1c211e; }
 .content-video:fullscreen { width: 100%; height: 100%; max-height: none; border-radius: 0; }
 .video-status { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 5px 9px; border: 1px dashed #c1cdbf; border-radius: 7px; background: #f7f8f3; color: #52634f; font-size: 12px; }

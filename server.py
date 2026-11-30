@@ -250,6 +250,7 @@ class ChatMedia:
         self.member_cache = {}
         self.images = {}
         self.videos = {}
+        self.video_headers = {}
         self.forwards = {}
         self.downloads = {}
         self.media_slots = media_slots if media_slots is not None else asyncio.Semaphore(4)
@@ -295,6 +296,7 @@ class ChatMedia:
 
     async def close(self):
         self.closed = True
+        self.video_headers.clear()
         tasks = tuple(job[0] for job in self.downloads.values())
         for task in tasks:
             task.cancel()
@@ -358,14 +360,17 @@ class ChatMedia:
         if len(self.seen_messages) > 8192:
             self.seen_messages.pop(next(iter(self.seen_messages)))
 
-    def remember_forward(self, value):
-        if type(value) not in (int, str):
-            return
-        key = str(value)
-        if re.fullmatch(r"[A-Za-z0-9+_./=-]{1,512}", key) and not key.startswith(("/", ".")) and ".." not in key:
+    def remember_forward(self, *values):
+        for value in values:
+            if type(value) not in (int, str):
+                continue
+            key = str(value)
+            if not re.fullmatch(r"[A-Za-z0-9+_./=-]{1,512}", key) or key.startswith(("/", ".")) or ".." in key:
+                continue
             self.forwards[key] = True
             if len(self.forwards) > 4096:
                 self.forwards.pop(next(iter(self.forwards)))
+            return
 
     def message(self, row, *, envelope=False, depth=0):
         if not isinstance(row, dict):
@@ -393,7 +398,7 @@ class ChatMedia:
                 changed = True
             elif part.get("type") == "forward":
                 native_count += 1
-                self.remember_forward(data.get("id"))
+                self.remember_forward(data.get("id"), data.get("resid"), data.get("res_id"))
                 if isinstance(data.get("content"), list):
                     if depth >= 8:
                         data["content"] = []
@@ -411,9 +416,14 @@ class ChatMedia:
                 if isinstance(ark, dict) and ark.get("app") == "com.tencent.multimsg":
                     ark_count += 1
                     meta = ark.get("meta")
-                    detail = meta.get("detail") if isinstance(meta, dict) else None
-                    if isinstance(detail, dict):
-                        self.remember_forward(detail.get("resid"))
+                    if isinstance(meta, dict):
+                        view = ark.get("view")
+                        selected = meta.get(view) if isinstance(view, str) else None
+                        detail = meta.get("detail")
+                        body = next((item for item in (selected, meta.get("news"), meta.get("music"),
+                                                       meta.get("detail_1"), detail) if isinstance(item, dict)), {})
+                        self.remember_forward(body.get("resid"), body.get("res_id"), body.get("uniseq"),
+                                              detail.get("resid") if isinstance(detail, dict) else None)
 
         # Only a gateway-issued top-level message ID can name its enclosing conversation record.
         if envelope and (native_count or ark_count) and native_count <= 1 and ark_count <= 1:
@@ -643,49 +653,112 @@ def video_range(value, size):
     raise web.HTTPRequestRangeNotSatisfiable(headers={"Content-Range": f"bytes */{size}"})
 
 
-async def stream_gateway_video(request, client, handle, expected_size):
-    # This version of OpenQQ ignores Range. Read its loopback stream in bounded chunks.
-    endpoint = GATEWAY_HTTP + "/openqq/media/" + handle
-    deadline = aiohttp.ClientTimeout(total=3600, sock_connect=4, sock_read=24)
-    async with client.get(endpoint, headers=gateway_headers(), allow_redirects=False, timeout=deadline) as upstream:
-        if upstream.status != 200:
-            return None
-        size = upstream.content_length
-        if not size or size < 12 or (expected_size is not None and size != expected_size):
-            return None
-        if size > MAX_VIDEO:
-            raise web.HTTPRequestEntityTooLarge(max_size=MAX_VIDEO, actual_size=size)
-        prefix = await upstream.content.readexactly(min(128, size))
-        mime = video_type(prefix)
-        if not mime:
-            return None
-        requested = request.headers.getall("Range", [])
-        first, last = video_range(",".join(requested) if requested else None, size)
-        headers = {"Content-Type": mime, "Content-Length": str(last - first + 1),
-                   "Accept-Ranges": "bytes", "Cross-Origin-Resource-Policy": "same-origin"}
-        if requested:
-            headers["Content-Range"] = f"bytes {first}-{last}/{size}"
-        response = web.StreamResponse(status=206 if requested else 200, headers=headers)
-        await response.prepare(request)
-        if request.method != "HEAD":
-            offset, chunk = 0, prefix
-            try:
-                while True:
-                    end = offset + len(chunk)
-                    if end > first:
-                        await response.write(chunk[max(0, first - offset):last - offset + 1])
-                    if end > last:
-                        break
-                    offset = end
+def upstream_video_span(upstream):
+    if upstream.headers.get("Content-Encoding", "identity").lower() != "identity":
+        return None
+    if upstream.status == 200 and upstream.content_length:
+        return 0, upstream.content_length - 1, upstream.content_length
+    if upstream.status == 206:
+        span = re.fullmatch(r"bytes ([0-9]{1,12})-([0-9]{1,12})/([0-9]{1,12})",
+                            upstream.headers.get("Content-Range", ""), re.I)
+        if span:
+            first, last, size = map(int, span.groups())
+            if first <= last < size and upstream.content_length in (None, last - first + 1):
+                return first, last, size
+    return None
+
+
+async def send_video_span(request, upstream, store, span, prefix, mime, first, last, partial):
+    offset, _, size = span
+    headers = {"Content-Type": mime, "Content-Length": str(last - first + 1),
+               "Accept-Ranges": "bytes", "Cross-Origin-Resource-Policy": "same-origin"}
+    if partial:
+        headers["Content-Range"] = f"bytes {first}-{last}/{size}"
+    response = web.StreamResponse(status=206 if partial else 200, headers=headers)
+    await response.prepare(request)
+    if request.method != "HEAD":
+        chunk = prefix
+        try:
+            while offset <= last:
+                if store.closed:
+                    raise aiohttp.ClientPayloadError("Media session closed")
+                if not chunk:
                     chunk = await upstream.content.read(min(65536, last - offset + 1))
                     if not chunk:
                         raise aiohttp.ClientPayloadError("Incomplete video")
-            except (OSError, aiohttp.ClientError, asyncio.TimeoutError):
-                if request.transport is not None:
-                    request.transport.close()
-                return response
-        await response.write_eof()
-        return response
+                end = offset + len(chunk)
+                if end > first:
+                    await response.write(chunk[max(0, first - offset):last - offset + 1])
+                offset = end
+                chunk = b""
+        except (OSError, aiohttp.ClientError, asyncio.TimeoutError):
+            if request.transport is not None:
+                request.transport.close()
+            return response
+    await response.write_eof()
+    return response
+
+
+async def stream_gateway_video(request, client, handle, expected_size, store):
+    if store.closed:
+        raise web.HTTPNotFound()
+    endpoint = GATEWAY_HTTP + "/openqq/media/" + handle
+    deadline = aiohttp.ClientTimeout(total=3600, sock_connect=4, sock_read=24)
+    ranges = request.headers.getall("Range", [])
+    requested = ",".join(ranges) if ranges else None
+    known = store.video_headers.get(handle)
+    if known and expected_size is not None and known[0] != expected_size:
+        known = None
+    ask = None
+    if known and ranges:
+        first, last = video_range(requested, known[0])
+        ask = f"bytes={first}-{last}"
+    elif request.method == "HEAD" or (ranges and requested.strip().lower() != "bytes=0-"):
+        # A fresh session must identify the file as a video before a mid-file seek.
+        ask = "bytes=0-127"
+    elif ranges:
+        ask = "bytes=0-"
+
+    while True:
+        headers = {**gateway_headers(), "Accept-Encoding": "identity"}
+        if ask is not None:
+            headers["Range"] = ask
+        async with client.get(endpoint, headers=headers, allow_redirects=False, timeout=deadline) as upstream:
+            span = upstream_video_span(upstream)
+            if span is None:
+                return None
+            offset, upper, size = span
+            if size < 12 or (expected_size is not None and expected_size != size):
+                return None
+            if size > MAX_VIDEO:
+                raise web.HTTPRequestEntityTooLarge(max_size=MAX_VIDEO, actual_size=size)
+            first, last = video_range(requested, size)
+            if upstream.status == 206 and (ask is None or (offset, upper) != video_range(ask, size)):
+                return None
+            if known and known[0] != size:
+                store.video_headers.pop(handle, None)
+                return None
+            prefix = b""
+            if not known or upstream.status == 200:
+                if offset != 0:
+                    return None
+                prefix = await upstream.content.readexactly(min(128, upper + 1))
+                mime = video_type(prefix)
+                if not mime:
+                    return None
+                known = (size, mime)
+                if not store.closed:
+                    store.video_headers[handle] = known
+                    if len(store.video_headers) > 256:
+                        store.video_headers.pop(next(iter(store.video_headers)))
+            if store.closed:
+                raise web.HTTPNotFound()
+            if request.method == "HEAD" or (offset <= first and last <= upper):
+                return await send_video_span(request, upstream, store, span, prefix, known[1],
+                                             first, last, bool(ranges))
+            # The probe was honored. Closing it here releases the connection before
+            # fetching the requested bytes. A legacy 200 response is streamed above.
+            ask = f"bytes={first}-{last}"
 
 
 async def chat_video(request):
@@ -703,7 +776,7 @@ async def chat_video(request):
         async with client_session() as client:
             if source.handle:
                 async with request.app[MEDIA_SLOTS]:
-                    response = await stream_gateway_video(request, client, source.handle, source.size)
+                    response = await stream_gateway_video(request, client, source.handle, source.size, store)
                 if response is not None:
                     return response
             if source.remote:
@@ -716,7 +789,7 @@ async def chat_video(request):
                 ready_handle = new_handle or source.handle
                 if ready_handle:
                     async with request.app[MEDIA_SLOTS]:
-                        response = await stream_gateway_video(request, client, ready_handle, source.size)
+                        response = await stream_gateway_video(request, client, ready_handle, source.size, store)
                     if response is not None:
                         if new_handle and key in store.videos:
                             store.videos[key] = source._replace(handle=new_handle)

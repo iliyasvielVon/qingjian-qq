@@ -13,6 +13,15 @@
   figure.innerHTML = '<img class="vn-sprite" alt="" decoding="async" draggable="false">';
   const sprite = figure.firstElementChild;
   header.after(figure);
+  const pixelSurface = document.createElement('div');
+  pixelSurface.className = 'vn-pixel-surface';
+  pixelSurface.hidden = true;
+  figure.before(pixelSurface);
+  const pixelModule = window.QingjianPixelRoom;
+  const pixelScenes = pixelModule?.scenes || [];
+  const defaultPixelScene = 'clubroom';
+  const pixelSceneId = id => pixelScenes.some(scene => scene.id === id) ? id : defaultPixelScene;
+  let room = null, stageMode = 'portrait', sceneId = defaultPixelScene;
   const motion = window.qingjianMotion?.attach(figure, sprite);
   const interactions = window.qingjianActorInteractions.attach(figure, sprite, motion, {onPoke:pokeSpeaker});
   const board = window.qingjianContextBoard.attach(chat);
@@ -26,6 +35,8 @@
       <span></span><svg class="vn-chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4.5 4 4 4-4"/></svg>
     </button>
     <div id="vn-group-menu" class="vn-menu" hidden>
+      <button type="button" class="vn-stage-switch" hidden>切换到像素风</button>
+      <label class="vn-scene-choice" hidden><span>像素场景</span><select aria-label="像素场景"></select></label>
       <button type="button" class="vn-portraits">成员立绘</button>
       <button type="button" class="vn-model">当前角色 3D 模型</button>
       <button type="button" class="vn-background">群聊背景</button>
@@ -35,6 +46,11 @@
   const group = tools.querySelector('.vn-group');
   const groupName = group.querySelector('span');
   const menu = tools.querySelector('.vn-menu');
+
+  const modeButton = menu.querySelector('.vn-stage-switch');
+  const sceneChoice = menu.querySelector('.vn-scene-choice');
+  const sceneSelect = sceneChoice.querySelector('select');
+  for (const scene of pixelScenes) sceneSelect.add(new Option(scene.name, scene.id));
 
   const panel = document.createElement('section');
   panel.className = 'vn-panel';
@@ -238,6 +254,7 @@
   }
   async function replayMessage(msg) {
     if (!current || !msg) return;
+    if (stageMode === 'pixel') { room.replay(msg); return; }
     cancelArrival();
     const headId = observed?.at(-1)?.id, person = speaker(msg);
     if (!displayed || speaker(displayed).id === person.id) { commitReplay(msg, headId); return; }
@@ -415,10 +432,74 @@
   }
   line.addEventListener('ended', afterAttachment, true);
 
+  function preferenceKey(ctx) {
+    return 'qingjian.group.stage-format.' + JSON.stringify([String(ctx.account), String(ctx.group)]);
+  }
+
+  function loadPreference(ctx) {
+    let saved;
+    if (ctx) {
+      try { saved = JSON.parse(localStorage.getItem(preferenceKey(ctx))); } catch {}
+    }
+    stageMode = pixelModule && saved?.mode === 'pixel' ? 'pixel' : 'portrait';
+    sceneId = pixelSceneId(saved?.scene);
+  }
+
+  function savePreference() {
+    if (!current) return;
+    try { localStorage.setItem(preferenceKey(current), JSON.stringify({mode:stageMode, scene:sceneId})); } catch {}
+  }
+
+  function applyStage() {
+    const pixel = Boolean(current && stageMode === 'pixel');
+    chat.classList.toggle('qingjian-pixel-stage', pixel);
+    pixelSurface.hidden = !pixel;
+    figure.hidden = !current || pixel;
+    if (pixel) motion?.setActive(false);
+    if (pixel) {
+      if (!room) room = pixelModule.attach(pixelSurface);
+      room.setContext(current);
+      room.setScene(sceneId);
+      room.setActive(true);
+    } else if (room) {
+      room.setActive(false);
+      room.setContext(null);
+    }
+    modeButton.hidden = !current || !pixelModule;
+    modeButton.textContent = pixel ? '切换到立绘舞台' : '切换到像素风';
+    sceneChoice.hidden = !pixel || pixelScenes.length < 2;
+    sceneSelect.value = sceneId;
+    menu.querySelector('.vn-background').hidden = pixel;
+    menu.querySelector('.vn-portraits').hidden = pixel;
+    menu.querySelector('.vn-model').hidden = pixel;
+  }
+
+  modeButton.addEventListener('click', () => {
+    if (!current || !pixelModule) return;
+    finishLine(false); resetLifetime(); clearReplay();
+    line.hidden = true;
+    line.replaceChildren();
+    line.removeAttribute('data-message-id');
+    announcement.replaceChildren();
+    pending.hidden = true;
+    displayed = latest = painted = observed = null;
+    interactions.clear();
+    stageMode = stageMode === 'pixel' ? 'portrait' : 'pixel';
+    savePreference(); applyStage(); toggleMenu(false); group.focus();
+    redraw();
+  });
+  sceneSelect.addEventListener('change', () => {
+    if (!current || stageMode !== 'pixel') return;
+    sceneId = pixelSceneId(sceneSelect.value);
+    room.setScene(sceneId);
+    savePreference(); toggleMenu(false); group.focus();
+  });
+
   function setChat(ctx) {
     const next = ctx.enabled ? ctx : null;
     const same = current && next && current.account === next.account && current.group === next.group;
     board.setContext(next);
+    if (!same) loadPreference(next);
     motion?.setContext?.(next ? JSON.stringify([next.account,next.group,next.session || '']) : null);
     if ((!same && (current || next)) || (same && current.session !== next.session)) {
       clearReplay(); resetLifetime(); interactions.clear();
@@ -449,7 +530,7 @@
     current = next;
     groupName.textContent = next ? (document.getElementById('conversation-title').textContent.trim() || '群聊') : '';
     tools.hidden = !next;
-    figure.hidden = !next;
+    applyStage();
     chat.classList.toggle('qingjian-stage', Boolean(next));
     draft.placeholder = next ? '写回复…' : originalPlaceholder;
     window.qingjianPortraits.setContext(ctx);
@@ -470,7 +551,7 @@
     return current.onPoke(person.id);
   }
   function updateSpeaker() {
-    if (!current || !displayed) return;
+    if (!current || stageMode === 'pixel' || !displayed) return;
     const person = speaker(displayed);
     name.hidden = false;
     name.textContent = person.name;
@@ -497,6 +578,16 @@
     }
     const newest = messages.at(-1) || null;
     board.update(messages, {messageBubble, onReplay:replayMessage, onReply:current.onReply, onMention:current.onMention, onForward:current.onForward, liveId, restoring});
+    if (stageMode === 'pixel') {
+      if (panel.parentElement !== log) log.replaceChildren(panel);
+      status.textContent = !newest && (notice || (loading ? '正在读取群聊记录…' : '')) || '';
+      status.hidden = !status.textContent;
+      room.update(messages, {liveId, restoring, loading, messageBubble,
+        onMessageMenu:(msg, event) => {
+          if (board.openMessageMenu?.(msg, event)) event.preventDefault();
+        }});
+      return true;
+    }
     if (arriving && newest?.id !== arriving.headId) cancelArrival();
     if (replay && newest && newest.id !== replay.headId) clearReplay();
     latest = replay ? (messages.find(msg => msg.id === replay.msg.id) || replay.msg) : newest;
@@ -596,6 +687,13 @@
     attributes:true, attributeFilter:['hidden','data-media-ready']
   });
   function visibleMessageId() {
+    if (current && stageMode === 'pixel') {
+      const id = room?.visibleMessageId();
+      if (id == null) return null;
+      const bubble = pixelSurface.querySelector('.qpr-bubble[data-message-id="' + CSS.escape(String(id)) + '"]');
+      return bubble && !board.covers(bubble) ? String(id) : null;
+    }
+
     if (!current || replay || arriving || !displayed || displayed.id !== latest?.id) return null;
     const visible = node => node && node.getClientRects().length &&
       getComputedStyle(node).visibility === 'visible' && !board.covers(node);
@@ -605,5 +703,8 @@
     if (figure.dataset.actPose === 'point' && visible(chat.querySelector('[data-vn-archive-trigger]'))) return id;
     return null;
   }
-  window.qingjianStage = {setChat, render, visibleMessageId};
+  function poke(notice) {
+    return Boolean(current && stageMode === 'pixel' && room?.poke(notice));
+  }
+  window.qingjianStage = {setChat, render, visibleMessageId, poke};
 })();

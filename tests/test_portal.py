@@ -114,6 +114,26 @@ class PortalTest(unittest.IsolatedAsyncioTestCase):
         ])
         self.assertEqual(reply["status"], "ok")
 
+    def test_forward_ids_follow_only_valid_fields_in_the_received_record(self):
+        store = server.ChatMedia()
+        record = {"message": [
+            {"type": "forward", "data": {"id": "../bad", "resid": "native-forward", "res_id": "unused"}},
+            {"type": "json", "data": {"data": {
+                "app": "com.tencent.multimsg", "view": "news",
+                "meta": {"news": {"resid": "", "uniseq": "card-forward"}, "other": {"resid": "unrelated"}}
+            }}},
+        ]}
+        store.message(record)
+        def lookup(key, media):
+            return server.command({"action": "get_forward_msg", "params": {"id": key}, "echo": "a"}, media)
+        for key in ("native-forward", "card-forward"):
+            lookup(key, store)
+            with self.assertRaises(ValueError):
+                lookup(key, server.ChatMedia())
+        for key in ("../bad", "unused", "unrelated"):
+            with self.assertRaises(ValueError):
+                lookup(key, store)
+
     async def test_members_and_attachment(self):
         await self.connect_account()
         response = await self.client.get("/api/group/2/members", headers=self.session_header)

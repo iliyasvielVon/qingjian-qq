@@ -75,27 +75,74 @@
   function subtitle(chat) {
     return chat.subtitle || (chat.type === 'group' ? (chat.memberCount ? chat.memberCount + ' 位成员' : 'QQ 群聊') : 'QQ 好友');
   }
-  function renderList() {
-    const needle = search.value.trim().toLowerCase();
-    const shown = chats.filter(c => (filter === 'all' || c.type === filter) &&
-      [c.name,c.nickname,c.remark,c.id.slice(2)].some(v => String(v || '').toLowerCase().includes(needle)));
-    const frag = document.createDocumentFragment();
-    el('chat-count').textContent = String(shown.length);
-    for (const chat of shown) {
-      const row = make('button','conversation' + (chat.id === active ? ' active' : ''));
-      row.type = 'button'; row.dataset.id = chat.id;
-      row.setAttribute('aria-pressed', String(chat.id === active));
-      const face = make('span', 'avatar'); avatar(face, chat);
-      const body = make('span','conversation-copy');
-      const top = make('span','conversation-top'), bottom = make('span','conversation-bottom');
-      const last = chat.messages.at(-1);
-      top.append(make('span','conversation-name',chat.name), make('time','conversation-time',last ? rowTime(last.time) : ''));
-      bottom.append(make('span','conversation-preview',last ? (chat.type === 'group' && !last.own ? last.senderName + '：' : '') + last.text : subtitle(chat)));
-      if (chat.unread > 0) bottom.append(make('span','unread', chat.unread > 99 ? '99+' : String(chat.unread)));
-      body.append(top,bottom); row.append(face,body); frag.append(row);
+  function setText(node, text) {
+    if (node.textContent !== text) node.textContent = text;
+  }
+  function syncOrder(container, nodes) {
+    if (!container.firstChild) {
+      const fragment = document.createDocumentFragment();
+      for (const node of nodes) fragment.append(node);
+      container.append(fragment);
+      return;
     }
-    if (!shown.length) frag.append(make('p','empty-state', needle ? '没有找到匹配的会话' : '暂无会话'));
-    list.replaceChildren(frag);
+    const wanted = new Set(nodes);
+    for (let child = container.firstChild; child;) {
+      const next = child.nextSibling;
+      if (!wanted.has(child)) child.remove();
+      child = next;
+    }
+    let cursor = container.firstChild;
+    for (const node of nodes) {
+      if (node === cursor) cursor = cursor.nextSibling;
+      else container.insertBefore(node, cursor);
+    }
+  }
+
+  const conversationRows = new WeakMap();
+  const emptyList = make('p', 'empty-state');
+  function conversationRow(chat, today) {
+    let view = conversationRows.get(chat);
+    if (!view || view.version !== version) {
+      const row = make('button','conversation'), face = make('span','avatar');
+      row.type = 'button'; row.dataset.id = chat.id;
+      const body = make('span','conversation-copy'), top = make('span','conversation-top');
+      const bottom = make('span','conversation-bottom'), badge = make('span','unread');
+      const title = make('span','conversation-name'), stamp = make('time','conversation-time');
+      const preview = make('span','conversation-preview');
+      top.append(title,stamp); bottom.append(preview); body.append(top,bottom); row.append(face,body);
+      view = {row,face,title,stamp,preview,bottom,badge,version};
+      conversationRows.set(chat,view);
+    }
+    const last = chat.messages.at(-1);
+    if (view.name !== chat.name || view.initials !== chat.initials || view.avatarKind !== chat.avatarKind ||
+        (view.avatarUrl && avatarRetryAfter.has(view.avatarUrl) && avatarRetryAfter.get(view.avatarUrl) <= Date.now() && !view.face.querySelector('img'))) {
+      view.name = chat.name; view.initials = chat.initials; view.avatarKind = chat.avatarKind;
+      view.avatarUrl = mode === 'demo' ? '' : avatarUrl(chat.id);
+      avatar(view.face, chat); setText(view.title, chat.name);
+    }
+    if (view.time !== last?.time || view.today !== today) {
+      view.time = last?.time; view.today = today;
+      setText(view.stamp, last ? rowTime(last.time) : '');
+    }
+    setText(view.preview, last ? (chat.type === 'group' && !last.own ? last.senderName + '：' : '') + last.text : subtitle(chat));
+    if (chat.unread > 0) {
+      setText(view.badge, chat.unread > 99 ? '99+' : String(chat.unread));
+      if (!view.badge.parentNode) view.bottom.append(view.badge);
+    } else if (view.badge.parentNode) view.badge.remove();
+    const selected = chat.id === active;
+    if (view.selected !== selected) {
+      view.selected = selected; view.row.classList.toggle('active',selected);
+      view.row.setAttribute('aria-pressed',String(selected));
+    }
+    return view.row;
+  }
+  function renderList() {
+    const needle = search.value.trim().toLowerCase(), today = new Date().toDateString();
+    const shown = chats.filter(c => (filter === 'all' || c.type === filter) &&
+      (!needle || [c.name,c.nickname,c.remark,c.id.slice(2)].some(v => String(v || '').toLowerCase().includes(needle))));
+    setText(el('chat-count'), String(shown.length));
+    if (!shown.length) setText(emptyList, needle ? '没有找到匹配的会话' : '暂无会话');
+    syncOrder(list, shown.length ? shown.map(chat => conversationRow(chat,today)) : [emptyList]);
   }
   function syncSend() {
     draft.disabled = !active;
@@ -244,13 +291,12 @@
 
   function messageBubble(msg) {
     const bubble = make('div', 'bubble');
-    if (!msg.parts) {
+    if (!msg.parts?.length) {
       bubble.append(window.QQRichMessages.linkedText(msg.text));
       return bubble;
     }
     if (msg.parts.every(part => part.type === 'mface')) bubble.classList.add('sticker-only');
     if (msg.parts.length === 1 && ['image', 'video', 'card', 'forward'].includes(msg.parts[0].type)) bubble.classList.add('rich-only');
-    const sourceBridge = link;
     const context = {
       source: [current()?.name, dayLabel(msg.time) + ' ' + timeLabel(msg.time), msg.own ? '我' : msg.senderName].filter(Boolean).join(' · ')
     };
@@ -294,32 +340,57 @@
   for(const event of ['qingjian-read-view','resize','focus'])window.addEventListener(event,queueSeen);
   for(const event of ['click','close','visibilitychange','qingjian-board-layout','qingjian-actor-layout'])document.addEventListener(event,queueSeen,true);
 
+  function makeMessageRow(chat, msg) {
+    const row = make('article','message' + (msg.own ? ' own' : ' incoming'));
+    row.dataset.messageId = String(msg.id);
+    const face = make('span','avatar');
+    const person = msg.own ? self : (findChat('u:' + msg.senderId) || {id:msg.senderId,name:msg.senderName});
+    avatar(face, person);
+    const main = make('div','message-main'), meta = make('div','message-meta');
+    meta.append(make('span','sender-name',msg.own ? '我' : msg.senderName || chat.name),
+                make('time','message-time',timeLabel(msg.time)));
+    if(chat.type==='group' && msg.senderTitle)meta.prepend(make('span','member-title',msg.senderTitle));
+    main.append(meta, messageBubble(msg));
+    row.append(face, main);
+    return row;
+  }
+
+  let messageView = null;
   function renderMessages(scrollEnd = true, liveId = null, restoring = false) {
     queueSeen();
     if (scrollEnd) followLatest = true;
     const chat = current();
-    if (window.qingjianStage.render(chat?.messages || [], messageBubble, {loading:chat?.loading, notice:chat?.notice, liveId, restoring})) return;
-    const frag = document.createDocumentFragment();
-    let lastDay = '';
-    for (const msg of chat?.messages || []) {
+    if (window.qingjianStage.render(chat?.messages || [], messageBubble, {loading:chat?.loading, notice:chat?.notice, liveId, restoring})) {
+      messageView = null;
+      return;
+    }
+    if (!messageView || messageView.chat !== chat || messageView.version !== version) {
+      messageView = {chat, version, rows:new Map(), separators:new Map(), empty:make('p','empty-state')};
+    }
+    if (!chat?.messages.length) {
+      messageView.rows.clear();
+      messageView.separators.clear();
+      setText(messageView.empty, !chat ? '从会话列表选择好友或群聊' : chat.loading ? '正在读取历史消息…' : chat.notice || '暂无消息');
+      if (messages.firstChild !== messageView.empty) messages.replaceChildren(messageView.empty);
+      return;
+    }
+    const ordered = [], rows = new Map(), separators = new Map();
+    for (const msg of chat.messages) {
       const day = new Date(msg.time).toDateString();
-      if (lastDay !== day) { frag.append(make('div','date-separator',dayLabel(msg.time))); lastDay = day; }
-      const row = make('article','message' + (msg.own ? ' own' : ' incoming'));
-      row.dataset.messageId = String(msg.id);
-      const face = make('span','avatar');
-      const person = msg.own ? self : (findChat('u:' + msg.senderId) || {id:msg.senderId,name:msg.senderName});
-      avatar(face, person);
-      const main = make('div','message-main'), meta = make('div','message-meta');
-      meta.append(make('span','sender-name',msg.own ? '我' : msg.senderName || chat.name),
-                  make('time','message-time',timeLabel(msg.time)));
-      if(chat.type==='group' && msg.senderTitle)meta.prepend(make('span','member-title',msg.senderTitle));
-      main.append(meta, messageBubble(msg));
-      row.append(face,main); frag.append(row);
+      if (!separators.has(day)) {
+        const divider = messageView.separators.get(day) || make('div','date-separator');
+        setText(divider, dayLabel(msg.time));
+        separators.set(day, divider);
+        ordered.push(divider);
+      }
+      let entry = messageView.rows.get(msg.id);
+      if (!entry || entry.message !== msg) entry = {message:msg, node:makeMessageRow(chat,msg)};
+      rows.set(msg.id, entry);
+      ordered.push(entry.node);
     }
-    if (!chat || !chat.messages.length) {
-      frag.append(make('p','empty-state',!chat ? '从会话列表选择好友或群聊' : chat.loading ? '正在读取历史消息…' : chat.notice || '暂无消息'));
-    }
-    messages.replaceChildren(frag);
+    messageView.rows = rows;
+    messageView.separators = separators;
+    syncOrder(messages, ordered);
     if (scrollEnd) messages.scrollTop = messages.scrollHeight;
   }
   window.addEventListener('qingjian-stage-render', () => renderMessages(true));
